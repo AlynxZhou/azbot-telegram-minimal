@@ -2,14 +2,6 @@
  * @module bot-api
  */
 
-import {
-  get,
-  post,
-  isFormData,
-  toSnakeCaseObject,
-  toSnakeCaseFormData
-} from "./bot-utils.js";
-
 /**
  * @description JavaScript implemention for Telegram Bot API.
  * @example
@@ -38,33 +30,48 @@ class BotAPI {
   /**
    * @description Wrapper for HTTP API requests.
    * @param {String} method Telegram Bot API method.
-   * @param {FormData|Object} body Request body.
+   * @param {FormData|Object} [body] Request body.
    * @return {Promise} Promise of Telegram result.
    */
-  request(method, body) {
+  async request(method, body) {
     const url = `https://api.telegram.org/bot${this.token}/${method}`;
-    let promise;
+    const timeout = 50000;
+    const opts = {
+      "method": "GET",
+      "signal": AbortSignal.timeout(timeout)
+    };
     if (body != null) {
-      if (isFormData(body)) {
-        body = toSnakeCaseFormData(body);
-        promise = post(url, body.getBuffer(), body.getHeaders());
+      opts["method"] = "POST";
+      if (body instanceof FormData) {
+        opts["body"] = body;
       } else {
-        body = toSnakeCaseObject(body);
-        promise = post(url, body);
+        opts["body"] = JSON.stringify(body);
+        opts["headers"] = {"content-type": "application/json"};
       }
-    } else {
-      promise = get(url);
     }
-    return promise.then((response) => {
-      const data = JSON.parse(response.toString("utf8"));
-      if (!data["ok"]) {
+    const response = await fetch(url, opts);
+    // Telegram Bot API returns JSON with `error_code` and `description` for 4xx
+    // responses, so parse JSON first before falling back to HTTP status errors
+    // (e.g. non-JSON 502/503 responses from a proxy or gateway).
+    let data;
+    try {
+      data = await response.json();
+    } catch (error) {
+      if (!response.ok) {
         throw new Error(
-          `Telegram Error: ${data["error_code"]} ${data["description"]}`,
-          data
+          `HTTP Error: ${response.status} ${response.statusText}`,
+          {"cause": error}
         );
       }
-      return data["result"];
-    });
+      throw error;
+    }
+    if (!data["ok"]) {
+      throw new Error(
+        `Telegram Error: ${data["error_code"]} ${data["description"]}`,
+        {"cause": data}
+      );
+    }
+    return data["result"];
   }
 
   /**

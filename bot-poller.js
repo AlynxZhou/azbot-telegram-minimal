@@ -2,8 +2,6 @@
  * @module bot-poller
  */
 
-import {isFunction} from "./bot-utils.js";
-
 /**
  * @description A Poller that automatically run `getUpdates()` and call `onUpdates()`.
  * @example
@@ -21,7 +19,7 @@ class BotPoller {
    */
   constructor(botAPI, onUpdates, opts = {}) {
     this.botAPI = botAPI;
-    if (!isFunction(onUpdates)) {
+    if (typeof onUpdates !== "function") {
       throw new TypeError("Expect a Function as `onUpdates`");
     }
     this.onUpdates = onUpdates;
